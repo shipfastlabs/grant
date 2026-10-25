@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
 step() {
     printf '\n==> %s\n' "$1"
     shift
@@ -10,48 +12,46 @@ step() {
 php_is_ready() {
     command -v php >/dev/null \
         && php -r 'exit(version_compare(PHP_VERSION, "8.3", ">=") ? 0 : 1);' \
-        && php -r 'foreach (["bcmath", "curl", "dom", "fileinfo", "intl", "libxml", "mbstring", "pdo_sqlite", "sqlite3", "zip"] as $extension) { if (! extension_loaded($extension)) exit(1); }'
+        && php -r 'foreach (["bcmath", "curl", "dom", "fileinfo", "intl", "libxml", "mbstring", "pcntl", "pdo_sqlite", "sqlite3", "tokenizer", "xml", "xmlwriter", "zip"] as $extension) { if (! extension_loaded($extension)) exit(1); }'
 }
 
-if ! php_is_ready || ! command -v composer >/dev/null; then
+elevate=()
+if [[ $EUID -ne 0 ]]; then
+    elevate=(sudo)
+fi
+
+temporary_directory="$(mktemp -d)"
+trap 'rm -rf "$temporary_directory"' EXIT
+
+if ! php_is_ready || ! command -v curl >/dev/null || ! command -v unzip >/dev/null; then
     if [[ "$(uname -s)" != "Linux" ]] || ! command -v apt-get >/dev/null; then
-        printf 'PHP 8.3+ with the required extensions and Composer must be installed.\n' >&2
+        printf 'PHP 8.3+ with the required extensions, curl, and unzip must be installed.\n' >&2
         exit 1
     fi
 
     export DEBIAN_FRONTEND=noninteractive
-    apt=(apt-get)
-    if [[ $EUID -ne 0 ]]; then
-        apt=(sudo apt-get)
-    fi
+    apt=("${elevate[@]}" env DEBIAN_FRONTEND=noninteractive apt-get)
 
     step "Update package metadata" "${apt[@]}" update
-    step "Install package repository prerequisites" "${apt[@]}" install -y ca-certificates curl
+    step "Install package repository prerequisites" "${apt[@]}" install -y ca-certificates curl unzip
 
-    keyring_deb="$(mktemp)"
-    trap 'rm -f "$keyring_deb"' EXIT
-    curl -fsSL https://packages.sury.org/debsuryorg-archive-keyring.deb -o "$keyring_deb"
-    if [[ $EUID -eq 0 ]]; then
-        dpkg -i "$keyring_deb"
-        printf 'deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ bookworm main\n' > /etc/apt/sources.list.d/php.list
-    else
-        sudo dpkg -i "$keyring_deb"
+    if ! php_is_ready; then
+        curl -fsSL https://packages.sury.org/debsuryorg-archive-keyring.deb -o "$temporary_directory/keyring.deb"
+        "${elevate[@]}" dpkg -i "$temporary_directory/keyring.deb"
         printf 'deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ bookworm main\n' \
-            | sudo tee /etc/apt/sources.list.d/php.list >/dev/null
-    fi
+            | "${elevate[@]}" tee /etc/apt/sources.list.d/php.list >/dev/null
 
-    step "Refresh PHP package metadata" "${apt[@]}" update
-    step "Install PHP and Composer" "${apt[@]}" install -y \
-        composer \
-        php8.4-bcmath \
-        php8.4-cli \
-        php8.4-curl \
-        php8.4-intl \
-        php8.4-mbstring \
-        php8.4-sqlite3 \
-        php8.4-xml \
-        php8.4-zip \
-        unzip
+        step "Refresh PHP package metadata" "${apt[@]}" update
+        step "Install PHP" "${apt[@]}" install -y \
+            php8.4-bcmath \
+            php8.4-cli \
+            php8.4-curl \
+            php8.4-intl \
+            php8.4-mbstring \
+            php8.4-sqlite3 \
+            php8.4-xml \
+            php8.4-zip
+    fi
 fi
 
 php_is_ready || {
@@ -59,10 +59,35 @@ php_is_ready || {
     exit 1
 }
 
-step "Install Composer dependencies" composer update \
+if ! composer --version --no-ansi 2>/dev/null | grep -q '^Composer version 2\.'; then
+    printf '\n==> Install upstream Composer 2\n'
+    curl -fsSL https://composer.github.io/installer.sig -o "$temporary_directory/installer.sig"
+    curl -fsSL https://getcomposer.org/installer -o "$temporary_directory/composer-setup.php"
+    expected_checksum="$(cat "$temporary_directory/installer.sig")"
+    actual_checksum="$(php -r 'echo hash_file("sha384", $argv[1]);' "$temporary_directory/composer-setup.php")"
+    if [[ "$expected_checksum" != "$actual_checksum" ]]; then
+        printf 'Composer installer checksum verification failed.\n' >&2
+        exit 1
+    fi
+
+    step "Download Composer" php "$temporary_directory/composer-setup.php" \
+        --2 --install-dir="$temporary_directory" --filename=composer
+    "${elevate[@]}" install -m 0755 "$temporary_directory/composer" /usr/local/bin/composer
+    hash -r
+fi
+
+step "Check Composer" composer --version
+
+composer_command=update
+if [[ -f composer.lock ]] && composer validate --no-check-publish --no-check-all --quiet; then
+    composer_command=install
+fi
+
+step "Install Composer dependencies" composer "$composer_command" \
     --no-interaction \
     --no-progress \
     --no-scripts \
     --prefer-dist
 
+step "Clear the Testbench skeleton" composer run clear
 step "Prepare the Testbench workbench" composer run prepare
