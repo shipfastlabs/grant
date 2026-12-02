@@ -10,7 +10,6 @@ return RectorConfig::configure()
         __DIR__.'/src',
         __DIR__.'/tests',
     ])
-    // Newer Rector releases removed this rule, and skipping a missing rule is an error.
     ->withSkip(array_filter([
         AddOverrideAttributeToOverriddenMethodsRector::class,
     ], class_exists(...)))
