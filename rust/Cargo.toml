@@ -1,0 +1,11 @@
+[package]
+name = "grant"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal enum-first roles and permissions (Rust port of shipfastlabs/grant)."
+license = "MIT"
+repository = "https://github.com/shipfastlabs/grant"
+readme = "README.md"
+keywords = ["laravel", "authorization", "roles", "permissions", "rbac"]
+
+[dependencies]

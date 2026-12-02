@@ -20,3 +20,6 @@
 /SECURITY.md        export-ignore
 /README.md          export-ignore
 /plan.md            export-ignore
+/rust               export-ignore
+/go                 export-ignore
+/spec               export-ignore
