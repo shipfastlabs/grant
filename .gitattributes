@@ -23,3 +23,4 @@
 /src/rust           export-ignore
 /src/go             export-ignore
 /spec               export-ignore
+/src/php/README.md  export-ignore

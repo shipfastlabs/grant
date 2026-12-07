@@ -1,6 +1,6 @@
 # grant (Go)
 
-Go port of [shipfastlabs/grant](https://github.com/shipfastlabs/grant). Early v0, framework-agnostic core.
+Go port of [shipfastlabs/grant](../php/README.md). Early v0, framework-agnostic core.
 
 ```go
 g := &grant.Grant[Role, Permission]{Store: &grant.MemoryStore{}, Parse: parseRole}

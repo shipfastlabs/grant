@@ -1,6 +1,6 @@
 # grant (Rust)
 
-Rust port of [shipfastlabs/grant](https://github.com/shipfastlabs/grant). Early 0.x, framework-agnostic core.
+Rust port of [shipfastlabs/grant](../php/README.md). Early 0.x, framework-agnostic core.
 
 ```rust
 let mut grant = Grant::<Role, _>::new(MemoryStore::new()).with_super_admin(Role::Admin);
