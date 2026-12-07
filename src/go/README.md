@@ -8,4 +8,4 @@ g.Grant(ctx, "1", Editor, nil)
 ok, _ := g.Can(ctx, "1", EditPosts, nil) // true
 ```
 
-Define `Permission` and `Role` string types with `Value()`, `DeniedMessage()` / `Permissions()`, and implement `Store` for your database (schema: `../spec/schema.sql`). See `grant_test.go`. Tag releases `go/vX.Y.Z`.
+Define `Permission` and `Role` string types with `Value()`, `DeniedMessage()` / `Permissions()`, and implement `Store` for your database (schema: `../../spec/schema.sql`). See `grant_test.go`. Tag releases `src/go/vX.Y.Z`.

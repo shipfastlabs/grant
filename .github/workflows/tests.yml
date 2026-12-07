@@ -5,7 +5,9 @@ on:
     branches:
       - main
       - '*.x'
+    paths-ignore: ['src/rust/**', 'src/go/**', '.github/workflows/rust.yml', '.github/workflows/go.yml']
   pull_request:
+    paths-ignore: ['src/rust/**', 'src/go/**', '.github/workflows/rust.yml', '.github/workflows/go.yml']
 
 permissions:
   contents: read

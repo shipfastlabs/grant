@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/shipfastlabs/grant/go"
+	"github.com/shipfastlabs/grant/src/go"
 )
 
 type Permission string

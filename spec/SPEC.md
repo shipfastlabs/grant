@@ -1,6 +1,6 @@
 # Grant behavior spec
 
-Every port (PHP at the repo root, `rust/`, `go/`) implements this.
+Every port (`src/php`, `src/rust`, `src/go`) implements this.
 
 - **Permissions** are a string-valued enum. Each has a `deniedMessage`.
 - **Roles** are a string-valued enum. Each lists its permissions.

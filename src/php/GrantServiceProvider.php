@@ -19,7 +19,7 @@ final class GrantServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->mergeConfigFrom(__DIR__.'/../config/grant.php', 'grant');
+        $this->mergeConfigFrom(__DIR__.'/../../config/grant.php', 'grant');
 
         $this->app->scoped(Grant::class);
     }
@@ -141,11 +141,11 @@ final class GrantServiceProvider extends ServiceProvider
     private function registerPublishing(): void
     {
         $this->publishes([
-            __DIR__.'/../config/grant.php' => config_path('grant.php'),
+            __DIR__.'/../../config/grant.php' => config_path('grant.php'),
         ], ['grant', 'grant-config']);
 
         $this->publishesMigrations([
-            __DIR__.'/../database/migrations' => database_path('migrations'),
+            __DIR__.'/../../database/migrations' => database_path('migrations'),
         ], ['grant', 'grant-migrations']);
     }
 }

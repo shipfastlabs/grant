@@ -8,4 +8,4 @@ grant.grant("1", Role::Editor, None)?;
 grant.can("1", Permission::EditPosts, None)?; // true
 ```
 
-Implement `Ability` on your permission enum, `Role` on your role enum, and `Store` for your database (schema: `../spec/schema.sql`). See `tests/grant.rs`.
+Implement `Ability` on your permission enum, `Role` on your role enum, and `Store` for your database (schema: `../../spec/schema.sql`). See `tests/grant.rs`.
