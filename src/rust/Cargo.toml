@@ -1,11 +1,20 @@
 [package]
-name = "grant"
+name = "shipfastlabs-grant"
 version = "0.1.0"
-edition = "2021"
-description = "Minimal enum-first roles and permissions (Rust port of shipfastlabs/grant)."
+edition = "2024"
+rust-version = "1.99"
+description = "Minimal enum-first roles and permissions for Laravel for Rust."
 license = "MIT"
 repository = "https://github.com/shipfastlabs/grant"
 readme = "README.md"
 keywords = ["laravel", "authorization", "roles", "permissions", "rbac"]
+include = ["src/**", "database/**", "build.rs", "Cargo.toml", "README.md"]
+
+[lib]
+name = "grant"
 
 [dependencies]
+laravel-rust = { version = "0.2", default-features = false, features = ["database"] }
+
+[dev-dependencies]
+laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }

@@ -4,40 +4,62 @@
 
 ## Introduction
 
-Grant gives your Go app roles and permissions with almost nothing to learn. Permissions are a string type. Roles are a string type. Only the assignments live in the database:
+Grant gives your [Laravel for Go](https://laravel.com/go) app roles and permissions with almost nothing to learn. Permissions are a string type. Roles are a string type. Only the assignments live in the database, and every check plugs into Laravel's policies:
 
 ```go
-g.Grant(ctx, "1", Editor, nil)
+g := grant.From[roles.Role, roles.Permission](r)
 
-g.Can(ctx, "1", EditPosts, nil) // true, nil
+g.Grant(r, user.ID, roles.Editor)
+
+g.Can(r, user.ID, roles.EditPosts) // true, nil
 ```
 
-This is the Go port of [Grant for Laravel](../php/README.md). It shares the same `role_assignments` table, so PHP and Go apps can read and write the same roles. The core is framework-agnostic, so you can call it from any HTTP handler or middleware.
+This is the Go port of [Grant for Laravel](../php/README.md). It uses the same `role_assignments` table, so PHP and Go apps can share one database.
 
 > [!NOTE]
-> The Go port is pre-1.0. Expect the API to change.
+> Laravel for Go is pre-1.0, and so is this package. Expect the API to change.
 
 ## Installation
 
-Grant requires Go 1.24+.
+Grant requires Go 1.27+ and `go.laravel.com` v0.2.
 
 ```shell
 go get github.com/shipfastlabs/grant/src/go
 ```
 
+List the package in `bootstrap/app.go`, with your role and permission types:
+
 ```go
-import grant "github.com/shipfastlabs/grant/src/go"
+import (
+	grant "github.com/shipfastlabs/grant/src/go"
+	laravel "go.laravel.com"
+
+	"app/roles"
+)
+
+func Options() laravel.Options {
+	return laravel.Options{
+		Packages: []laravel.Package{grant.New[roles.Role, roles.Permission]()},
+		// ...
+	}
+}
 ```
 
-Create the `role_assignments` table from [`spec/schema.sql`](../../spec/schema.sql), or reuse the one your Laravel app already migrated.
+The package adds the `role_assignments` migration, so run it with the rest of your migrations:
+
+```shell
+laravel migrate
+```
 
 ## Quick Start
 
 ### Define permissions
 
-A permission is a string type with `Value` and `DeniedMessage` methods. Each constant's value is the ability name stored and checked.
+A permission is a string type with a `DeniedMessage` method. Each constant's value is the ability name stored and checked.
 
 ```go
+package roles
+
 type Permission string
 
 const (
@@ -46,13 +68,12 @@ const (
 	ViewReports Permission = "view-reports"
 )
 
-func (p Permission) Value() string         { return string(p) }
 func (p Permission) DeniedMessage() string { return "You are not allowed to do that." }
 ```
 
 ### Define roles
 
-A role is a string type with `Value` and `Permissions` methods, listing the permissions it holds.
+A role is a string type with `Permissions` and `Valid` methods. `Permissions` lists what the role holds, and `Valid` reports whether a stored value is still a role.
 
 ```go
 type Role string
@@ -63,7 +84,7 @@ const (
 	Viewer Role = "viewer"
 )
 
-func (r Role) Value() string { return string(r) }
+func (r Role) Valid() bool { return slices.Contains([]Role{Admin, Editor, Viewer}, r) }
 
 func (r Role) Permissions() []Permission {
 	switch r {
@@ -74,6 +95,7 @@ func (r Role) Permissions() []Permission {
 	case Viewer:
 		return []Permission{ViewReports}
 	}
+
 	return nil
 }
 ```
@@ -88,119 +110,120 @@ case Editor:
 	return append([]Permission{EditPosts}, Viewer.Permissions()...)
 ```
 
-### Create a Grant
-
-Grant needs a store and a `Parse` function that turns a stored value back into a role:
-
-```go
-func parseRole(value string) (Role, bool) {
-	r := Role(value)
-	return r, slices.Contains([]Role{Admin, Editor, Viewer}, r)
-}
-
-g := &grant.Grant[Role, Permission]{
-	Store: &grant.MemoryStore{},
-	Parse: parseRole,
-}
-```
-
-Swap `MemoryStore` for your own database store. See [Storage](#storage).
-
 ### Assign roles
 
-Every method takes a `context.Context` and returns an `error`.
+`grant.From` returns the package from any context that carries your application: a request, a command, a job, or a test client's context.
 
 ```go
-g.Grant(ctx, "1", Editor, nil)
-g.Revoke(ctx, "1", Editor, nil)
-g.SyncRoles(ctx, "1", []Role{Editor, Viewer}, nil)
+g := grant.From[roles.Role, roles.Permission](r)
 
-g.HasRole(ctx, "1", Admin, nil)
-g.Roles(ctx, "1", nil)       // []Role
-g.Permissions(ctx, "1", nil) // []Permission
+g.Grant(r, user.ID, roles.Editor)
+g.Revoke(r, user.ID, roles.Editor)
+g.SyncRoles(r, user.ID, []roles.Role{roles.Editor, roles.Viewer})
+
+g.HasRole(r, user.ID, roles.Admin)
+g.Roles(r, user.ID)       // []roles.Role
+g.Permissions(r, user.ID) // []roles.Permission
 ```
 
-`Grant` is idempotent. `SyncRoles` makes the given roles the exact set the user holds.
+Every method returns an `error`. `Grant` is idempotent. `SyncRoles` makes the given roles the exact set the user holds.
 
 ### Check permissions
 
 ```go
-ok, err := g.Can(ctx, "1", EditPosts, nil)
+allowed, err := g.Can(r, user.ID, roles.EditPosts)
 
-err = g.Authorize(ctx, "1", DeletePosts, nil)
+err = g.Authorize(r, user.ID, roles.DeletePosts)
 ```
 
-`Authorize` returns a `*grant.DeniedError` carrying the ability name and the permission's `DeniedMessage`:
+`Authorize` returns `nil`, or an `auth.Deny` with the permission's `DeniedMessage`, so it drops straight into a policy:
 
 ```go
-var denied *grant.DeniedError
-if errors.As(g.Authorize(ctx, "1", DeletePosts, nil), &denied) {
-	http.Error(w, denied.Message, http.StatusForbidden) // You are not allowed to do that.
+package policies
+
+func UpdatePost(post *models.Post) auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
+		return grant.From[roles.Role, roles.Permission](ctx).Authorize(ctx, user.ID, roles.EditPosts)
+	}
+}
+```
+
+Then authorize as usual:
+
+```go
+if err := auth.Authorize(r, policies.UpdatePost(&post)); err != nil {
+	return web.Fail(err)
 }
 ```
 
 ## Scoped Roles
 
-Pass a `*grant.Scope` as `on` to scope a role to a team, project, or anything else. `Kind` and `ID` map to `scopeable_type` and `scopeable_id`:
+Pass a `grant.Scope` as the last argument to scope a role to a team, project, or anything else. `Kind` and `ID` map to `scopeable_type` and `scopeable_id`:
 
 ```go
-team := &grant.Scope{Kind: `App\Models\Team`, ID: "5"}
+team := grant.Scope{Kind: `App\Models\Team`, ID: 5}
 
-g.Grant(ctx, "1", Admin, team)
-g.Revoke(ctx, "1", Admin, team)
-g.SyncRoles(ctx, "1", []Role{Admin}, team)
+g.Grant(r, user.ID, roles.Admin, team)
+g.Revoke(r, user.ID, roles.Admin, team)
+g.SyncRoles(r, user.ID, []roles.Role{roles.Admin}, team)
 
-g.Roles(ctx, "1", team)
-g.Permissions(ctx, "1", team)
+g.Roles(r, user.ID, team)
+g.Permissions(r, user.ID, team)
 
-g.Can(ctx, "1", EditPosts, team)
+g.Can(r, user.ID, roles.EditPosts, team)
+g.Authorize(r, user.ID, roles.EditPosts, team)
 ```
 
 A scoped check also includes the user's global roles, so it never grants less than an unscoped check. `SyncRoles` only touches the scope you pass.
 
-To share rows with a Laravel app, use the same morph class (or morph map alias) as `Kind`.
+To share rows with a PHP app, use the same morph class (or morph map alias) as `Kind`.
+
+## Policies
+
+Policies keep owning model-level rules like ownership. Grant supplies the capability, your policy adds the context:
+
+```go
+func UpdatePost(post *models.Post) auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
+		if user.ID != post.UserID {
+			return auth.Deny("You do not own this post.")
+		}
+
+		return grant.From[roles.Role, roles.Permission](ctx).Authorize(ctx, user.ID, roles.EditPosts)
+	}
+}
+```
 
 ## Super Admins
 
 Pick one role to pass every check:
 
 ```go
-admin := Admin
-g.SuperAdmin = &admin
+grant.New[roles.Role, roles.Permission](func(cfg *grant.Config[roles.Role]) {
+	admin := roles.Admin
+	cfg.SuperAdmin = &admin
+})
 ```
 
-Leave it `nil` to turn the bypass off. Only a globally granted role bypasses checks. The same role granted on a scope behaves like any other role.
+Leave it unset to turn the bypass off. Only a globally granted role bypasses checks. The same role granted on a scope behaves like any other role.
 
 ## Renaming and Removing Roles
 
-Only a role's value is stored. Changing a role's value or deleting a constant leaves orphaned rows. `Parse` returns `false` for them, so Grant ignores them and those users quietly lose the role.
-
-## Storage
-
-Grant reads and writes assignments through the `Store` interface. Implement it for your database:
-
-```go
-type Store interface {
-	Assignments(ctx context.Context, userID string) ([]grant.Assignment, error)
-	Insert(ctx context.Context, a grant.Assignment) error
-	Delete(ctx context.Context, a grant.Assignment) error
-}
-```
-
-An `Assignment` is one row: `UserID`, `Role`, and a `*Scope` (`nil` is unscoped). `Insert` must ignore duplicates, for example with `ON CONFLICT DO NOTHING`. The schema lives in [`spec/schema.sql`](../../spec/schema.sql).
-
-`MemoryStore` is safe for concurrent use.
+Only a role's value is stored. Changing a role's value or deleting a constant leaves orphaned rows. `Valid` returns `false` for them, so Grant ignores them and those users quietly lose the role.
 
 ## Testing
 
-`MemoryStore` keeps assignments in memory, so tests need no database:
+Grant reads and writes through `go.laravel.com/db`, so `laraveltest.RefreshDatabase` covers it. Pass the client's context:
 
 ```go
 func TestEditorsCanEditPosts(t *testing.T) {
-	g := &grant.Grant[Role, Permission]{Store: &grant.MemoryStore{}, Parse: parseRole}
-	g.Grant(context.Background(), "1", Editor, nil)
+	client := laraveltest.New(t, bootstrap.Options(), laraveltest.RefreshDatabase)
+	ctx := client.Context()
+	g := grant.From[roles.Role, roles.Permission](ctx)
 
-	if ok, _ := g.Can(context.Background(), "1", EditPosts, nil); !ok {
+	g.Grant(ctx, 1, roles.Editor)
+
+	if allowed, _ := g.Can(ctx, 1, roles.EditPosts); !allowed {
 		t.Fatal("editors should edit posts")
 	}
 }

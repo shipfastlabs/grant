@@ -4,45 +4,65 @@
 
 ## Introduction
 
-Grant gives your Rust app roles and permissions with almost nothing to learn. Permissions are an enum. Roles are an enum. Only the assignments live in the database:
+Grant gives your [Laravel for Rust](https://laravel.com/rust) app roles and permissions with almost nothing to learn. Permissions are an enum. Roles are an enum. Only the assignments live in the database, and every check plugs into Laravel's policies:
 
 ```rust
-grant.grant("1", Role::Editor, None)?;
+user.grant(Role::Editor).await?;
 
-grant.can("1", Permission::EditPosts, None)?; // true
+user.has_permission(Permission::EditPosts).await?; // true
 ```
 
-This is the Rust port of [Grant for Laravel](../php/README.md). It shares the same `role_assignments` table, so PHP and Rust apps can read and write the same roles. The core is framework-agnostic, so you can call it from a [Laravel for Rust](https://laravel.com/rust) handler, an Axum extractor, or anywhere else.
+This is the Rust port of [Grant for Laravel](../php/README.md). It uses the same `role_assignments` table, so PHP and Rust apps can share one database.
 
 > [!NOTE]
-> The Rust port is pre-1.0. Expect the API to change.
+> Laravel for Rust is pre-1.0, and so is this package. Expect the API to change.
 
 ## Installation
 
-```toml
-[dependencies]
-grant = { git = "https://github.com/shipfastlabs/grant" }
+Grant requires Rust 1.99+ and `laravel-rust` 0.2.
+
+```shell
+cargo add shipfastlabs-grant
 ```
 
-Create the `role_assignments` table from [`spec/schema.sql`](../../spec/schema.sql), or reuse the one your Laravel app already migrated.
+The crate's library is named `grant`. Register the service provider in `src/app.rs`:
+
+```rust
+use laravel::Application;
+
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(grant::GrantServiceProvider);
+    })
+```
+
+The provider adds the `role_assignments` migration, so run it with the rest of your migrations:
+
+```shell
+laravel migrate
+```
+
+Grant works with any user that implements `Authenticatable` with an `i64` ID, which is what `laravel new --rust` generates.
 
 ## Quick Start
 
 ### Define permissions
 
-A permission is a fieldless enum that implements `Ability`. `value` is the ability name stored and checked.
+A permission is a fieldless enum that implements `Ability`. `value` is the ability name stored and checked, and `Role` names your role enum.
 
 ```rust
 use grant::Ability;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Permission {
+pub enum Permission {
     EditPosts,
     DeletePosts,
     ViewReports,
 }
 
 impl Ability for Permission {
+    type Role = Role;
+
     fn value(&self) -> &'static str {
         match self {
             Self::EditPosts => "edit-posts",
@@ -67,7 +87,7 @@ A role is a fieldless enum that implements `Role` and lists the permissions it h
 use grant::Role as RoleContract;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Role {
+pub enum Role {
     Admin,
     Editor,
     Viewer,
@@ -116,26 +136,20 @@ Self::Editor => {
 }
 ```
 
-### Create a Grant
-
-```rust
-use grant::{Grant, MemoryStore};
-
-let mut grant = Grant::<Role, _>::new(MemoryStore::new());
-```
-
-Swap `MemoryStore` for your own database store. See [Storage](#storage).
-
 ### Assign roles
 
-```rust
-grant.grant("1", Role::Editor, None)?;
-grant.revoke("1", Role::Editor, None)?;
-grant.sync_roles("1", [Role::Editor, Role::Viewer], None)?;
+Import the `HasRoles` trait, and every user gets these methods:
 
-grant.has_role("1", Role::Admin, None)?;
-grant.roles("1", None)?;       // Vec<Role>
-grant.permissions("1", None)?; // Vec<Permission>
+```rust
+use grant::HasRoles;
+
+user.grant(Role::Editor).await?;
+user.revoke(Role::Editor).await?;
+user.sync_roles([Role::Editor, Role::Viewer]).await?;
+
+user.has_role(Role::Admin).await?;
+user.roles::<Role>().await?;       // Vec<Role>
+user.permissions::<Role>().await?; // Vec<Permission>
 ```
 
 `grant` is idempotent. `sync_roles` makes the given roles the exact set the user holds.
@@ -143,48 +157,88 @@ grant.permissions("1", None)?; // Vec<Permission>
 ### Check permissions
 
 ```rust
-grant.can("1", Permission::EditPosts, None)?; // bool
+user.has_permission(Permission::EditPosts).await?; // bool
 
-grant.authorize("1", Permission::DeletePosts, None)?; // Result<(), Denied>
+user.access(Permission::DeletePosts).await?; // laravel::auth::Access
 ```
 
-`authorize` returns `Err(Denied)` carrying the ability name and the permission's `denied_message`:
+`access` returns `Access::allow()`, or `Access::deny(..)` with the permission's `denied_message`, so it drops straight into a policy:
 
 ```rust
-if let Err(denied) = grant.authorize("1", Permission::DeletePosts, None)? {
-    println!("{}: {}", denied.ability, denied); // delete-posts: You are not allowed to do that.
+use grant::HasRoles;
+use laravel::auth::{Access, policy};
+
+#[policy]
+impl PostPolicy {
+    pub async fn update(user: &User, _post: &Post) -> laravel::Result<Access> {
+        user.access(Permission::EditPosts).await
+    }
+}
+```
+
+Then authorize as usual:
+
+```rust
+pub async fn update(user: Authenticated<User>, post: Post) -> laravel::Result<Redirect> {
+    user.authorize(PostPolicy::update, &post).await?;
+
+    // ...
 }
 ```
 
 ## Scoped Roles
 
-Pass a `Scope` as `on` to scope a role to a team, project, or anything else. `kind` and `id` map to `scopeable_type` and `scopeable_id`:
+Pass a `Scope` to the `_on` methods to scope a role to a team, project, or anything else. `kind` and `id` map to `scopeable_type` and `scopeable_id`:
 
 ```rust
 use grant::Scope;
 
 let team = Scope::new("App\\Models\\Team", 5);
 
-grant.grant("1", Role::Admin, Some(&team))?;
-grant.revoke("1", Role::Admin, Some(&team))?;
-grant.sync_roles("1", [Role::Admin], Some(&team))?;
+user.grant_on(Role::Admin, &team).await?;
+user.revoke_on(Role::Admin, &team).await?;
+user.sync_roles_on([Role::Admin], &team).await?;
 
-grant.roles("1", Some(&team))?;
-grant.permissions("1", Some(&team))?;
+user.roles_on::<Role>(&team).await?;
+user.permissions_on::<Role>(&team).await?;
 
-grant.can("1", Permission::EditPosts, Some(&team))?;
+user.has_permission_on(Permission::EditPosts, &team).await?;
+user.access_on(Permission::EditPosts, &team).await?;
 ```
 
-A scoped check also includes the user's global roles, so it never grants less than an unscoped check. `sync_roles` only touches the scope you pass.
+A scoped check also includes the user's global roles, so it never grants less than an unscoped check. `sync_roles_on` only touches the scope you pass.
 
-To share rows with a Laravel app, use the same morph class (or morph map alias) as `kind`.
+Implement `From<&Team> for Scope` to pass your models directly. To share rows with a PHP app, use the same morph class (or morph map alias) as `kind`.
+
+## Policies
+
+Policies keep owning model-level rules like ownership. Grant supplies the capability, your policy adds the context:
+
+```rust
+#[policy]
+impl PostPolicy {
+    pub async fn update(user: &User, post: &Post) -> laravel::Result<Access> {
+        if post.user_id != user.id {
+            return Ok(Access::deny("You do not own this post."));
+        }
+
+        user.access(Permission::EditPosts).await
+    }
+}
+```
 
 ## Super Admins
 
-Pick one role to pass every check:
+Return one role from `super_admin` to pass every check:
 
 ```rust
-let grant = Grant::<Role, _>::new(store).with_super_admin(Role::Admin);
+impl RoleContract for Role {
+    // ...
+
+    fn super_admin() -> Option<Self> {
+        Some(Self::Admin)
+    }
+}
 ```
 
 Only a globally granted role bypasses checks. The same role granted on a scope behaves like any other role.
@@ -193,44 +247,22 @@ Only a globally granted role bypasses checks. The same role granted on a scope b
 
 Only a role's value is stored. Renaming a variant needs no data changes. Changing a role's value or deleting a variant leaves orphaned rows. `from_value` returns `None` for them, so Grant ignores them and those users quietly lose the role.
 
-## Storage
-
-Grant reads and writes assignments through the `Store` trait. Implement it for your database:
-
-```rust
-use grant::{Assignment, Store};
-
-impl Store for PgStore {
-    type Error = sqlx::Error;
-
-    fn assignments(&self, user_id: &str) -> Result<Vec<Assignment>, Self::Error> {
-        // SELECT role, scopeable_type, scopeable_id FROM role_assignments WHERE user_id = $1
-    }
-
-    fn insert(&mut self, assignment: Assignment) -> Result<(), Self::Error> {
-        // INSERT ... ON CONFLICT DO NOTHING
-    }
-
-    fn delete(&mut self, assignment: &Assignment) -> Result<(), Self::Error> {
-        // DELETE FROM role_assignments WHERE user_id = $1 AND role = $2 AND scopeable_* match
-    }
-}
-```
-
-An `Assignment` is one row: `user_id`, `role`, and an optional `Scope`. `insert` must ignore duplicates. The schema lives in [`spec/schema.sql`](../../spec/schema.sql).
-
 ## Testing
 
-`MemoryStore` keeps assignments in memory, so tests need no database:
+Grant reads and writes through `laravel::db`, so your tests' `refresh_database` covers it:
 
 ```rust
-#[test]
-fn editors_can_edit_posts() {
-    let mut grant = Grant::<Role, _>::new(MemoryStore::new());
-    grant.grant("1", Role::Editor, None).unwrap();
+use grant::HasRoles;
+use laravel::testing::prelude::*;
 
-    assert!(grant.can("1", Permission::EditPosts, None).unwrap());
-    assert!(!grant.can("2", Permission::EditPosts, None).unwrap());
+#[laravel::test]
+async fn editors_can_edit_posts(app: Application) -> laravel::Result<()> {
+    let user = create!(User { name: "Taylor", email: "taylor@laravel.com", password: "password" }).await?;
+    user.grant(Role::Editor).await?;
+
+    assert!(user.has_permission(Permission::EditPosts).await?);
+
+    Ok(())
 }
 ```
 

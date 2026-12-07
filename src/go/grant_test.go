@@ -2,168 +2,144 @@ package grant_test
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"testing"
 
-	"github.com/shipfastlabs/grant/src/go"
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+
+	grant "github.com/shipfastlabs/grant/src/go"
 )
 
-type Permission string
+func TestGrantingIsIdempotentAndRevokingRemovesTheRole(t *testing.T) {
+	ctx, g := newApp(t)
 
-const (
-	EditPosts   Permission = "edit-posts"
-	DeletePosts Permission = "delete-posts"
-	ViewReports Permission = "view-reports"
-)
+	ok(t, g.Grant(ctx, 1, Editor))
+	ok(t, g.Grant(ctx, 1, Editor))
 
-func (p Permission) Value() string         { return string(p) }
-func (p Permission) DeniedMessage() string { return "You may not " + string(p) + "." }
-
-type Role string
-
-const (
-	Admin  Role = "admin"
-	Editor Role = "editor"
-	Viewer Role = "viewer"
-)
-
-func (r Role) Value() string { return string(r) }
-
-func (r Role) Permissions() []Permission {
-	switch r {
-	case Editor:
-		return append([]Permission{EditPosts, DeletePosts}, Viewer.Permissions()...)
-	case Viewer:
-		return []Permission{ViewReports}
+	type count struct {
+		N int64 `db:"n"`
 	}
-	return nil
-}
-
-func parseRole(v string) (Role, bool) {
-	r := Role(v)
-	return r, slices.Contains([]Role{Admin, Editor, Viewer}, r)
-}
-
-var ctx = context.Background()
-
-func newGrant() (*grant.Grant[Role, Permission], *grant.MemoryStore) {
-	store := &grant.MemoryStore{}
-	return &grant.Grant[Role, Permission]{Store: store, Parse: parseRole}, store
-}
-
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
+	if rows := must(db.SelectOne[count](ctx, "select count(*) as n from role_assignments")); rows.N != 1 {
+		t.Fatalf("want 1 row, got %d", rows.N)
 	}
-	return v
-}
-
-func TestGrantAndRevoke(t *testing.T) {
-	g, store := newGrant()
-	g.Grant(ctx, "1", Editor, nil)
-	g.Grant(ctx, "1", Editor, nil)
-
-	if store.Len() != 1 {
-		t.Fatalf("want 1 row, got %d", store.Len())
+	if !must(g.Can(ctx, 1, EditPosts)) || !must(g.Can(ctx, 1, ViewReports)) {
+		t.Fatal("editors should edit posts and view reports")
 	}
-	if !must(g.Can(ctx, "1", EditPosts, nil)) || !must(g.Can(ctx, "1", ViewReports, nil)) {
-		t.Fatal("editor should edit posts and view reports")
-	}
-	if must(g.Can(ctx, "2", EditPosts, nil)) {
-		t.Fatal("other user should not edit posts")
+	if must(g.Can(ctx, 2, EditPosts)) {
+		t.Fatal("other users should not edit posts")
 	}
 
-	g.Revoke(ctx, "1", Editor, nil)
-	if must(g.HasRole(ctx, "1", Editor, nil)) {
-		t.Fatal("role should be revoked")
+	ok(t, g.Revoke(ctx, 1, Editor))
+
+	if must(g.HasRole(ctx, 1, Editor)) {
+		t.Fatal("the role should be revoked")
 	}
 }
 
-func TestPermissionsAreUnique(t *testing.T) {
-	g, _ := newGrant()
-	g.Grant(ctx, "1", Editor, nil)
-	g.Grant(ctx, "1", Viewer, nil)
+func TestPermissionsAreUniqueAndInOrder(t *testing.T) {
+	ctx, g := newApp(t)
+	ok(t, g.Grant(ctx, 1, Editor))
+	ok(t, g.Grant(ctx, 1, Viewer))
 
-	got := must(g.Permissions(ctx, "1", nil))
-	if !slices.Equal(got, []Permission{EditPosts, DeletePosts, ViewReports}) {
+	if got := must(g.Permissions(ctx, 1)); !slices.Equal(got, []Permission{EditPosts, DeletePosts, ViewReports}) {
 		t.Fatalf("got %v", got)
 	}
 }
 
-func TestSyncRolesReplacesOnlyThatScope(t *testing.T) {
-	team := &grant.Scope{Kind: "team", ID: "7"}
-	g, _ := newGrant()
-	g.Grant(ctx, "1", Admin, nil)
-	g.Grant(ctx, "1", Editor, team)
+func TestSyncingReplacesOnlyThatScope(t *testing.T) {
+	ctx, g := newApp(t)
+	ok(t, g.Grant(ctx, 1, Admin))
+	ok(t, g.Grant(ctx, 1, Editor, team(7)))
 
-	if err := g.SyncRoles(ctx, "1", []Role{Viewer, Viewer}, &grant.Scope{Kind: "team", ID: "7"}); err != nil {
-		t.Fatal(err)
-	}
+	ok(t, g.SyncRoles(ctx, 1, []Role{Viewer, Viewer}, team(7)))
 
-	if got := must(g.Roles(ctx, "1", team)); !slices.Equal(got, []Role{Viewer}) {
+	if got := must(g.Roles(ctx, 1, team(7))); !slices.Equal(got, []Role{Viewer}) {
 		t.Fatalf("scoped roles: %v", got)
 	}
-	if got := must(g.Roles(ctx, "1", nil)); !slices.Equal(got, []Role{Admin}) {
+	if got := must(g.Roles(ctx, 1)); !slices.Equal(got, []Role{Admin}) {
 		t.Fatalf("global roles: %v", got)
 	}
 }
 
 func TestScopedRolesDoNotLeak(t *testing.T) {
-	team := &grant.Scope{Kind: "team", ID: "1"}
-	other := &grant.Scope{Kind: "team", ID: "2"}
-	g, _ := newGrant()
-	g.Grant(ctx, "1", Editor, team)
+	ctx, g := newApp(t)
+	ok(t, g.Grant(ctx, 1, Editor, team(1)))
 
-	if !must(g.Can(ctx, "1", EditPosts, team)) {
-		t.Fatal("should edit in team")
+	if !must(g.Can(ctx, 1, EditPosts, team(1))) {
+		t.Fatal("should edit posts in the team")
 	}
-	if must(g.Can(ctx, "1", EditPosts, other)) || must(g.Can(ctx, "1", EditPosts, nil)) {
-		t.Fatal("scoped role leaked")
+	if must(g.Can(ctx, 1, EditPosts, team(2))) || must(g.Can(ctx, 1, EditPosts)) {
+		t.Fatal("the scoped role leaked")
+	}
+
+	ok(t, g.Revoke(ctx, 1, Editor, team(1)))
+
+	if must(g.HasRole(ctx, 1, Editor, team(1))) {
+		t.Fatal("the scoped role should be revoked")
 	}
 }
 
 func TestGlobalRolesApplyInsideScopes(t *testing.T) {
-	g, _ := newGrant()
-	g.Grant(ctx, "1", Viewer, nil)
+	ctx, g := newApp(t)
+	ok(t, g.Grant(ctx, 1, Viewer))
 
-	if !must(g.Can(ctx, "1", ViewReports, &grant.Scope{Kind: "team", ID: "1"})) {
-		t.Fatal("global role should apply in scope")
+	if !must(g.Can(ctx, 1, ViewReports, team(1))) {
+		t.Fatal("a global role should apply in a scope")
 	}
 }
 
-func TestSuperAdmin(t *testing.T) {
-	g, _ := newGrant()
-	admin := Admin
-	g.SuperAdmin = &admin
-	g.Grant(ctx, "1", Admin, nil)
+func TestTheSuperAdminPassesEveryCheck(t *testing.T) {
+	ctx, g := newApp(t, func(cfg *grant.Config[Role]) {
+		admin := Admin
+		cfg.SuperAdmin = &admin
+	})
+	ok(t, g.Grant(ctx, 1, Admin))
+	ok(t, g.Grant(ctx, 2, Admin, team(1)))
 
-	if !must(g.Can(ctx, "1", DeletePosts, nil)) {
-		t.Fatal("super admin should pass")
+	if !must(g.Can(ctx, 1, DeletePosts)) {
+		t.Fatal("the super admin should pass")
 	}
-	if must(g.Can(ctx, "2", DeletePosts, nil)) {
-		t.Fatal("non-admin should fail")
-	}
-}
-
-func TestAuthorizeReturnsDeniedMessage(t *testing.T) {
-	g, _ := newGrant()
-
-	var denied *grant.DeniedError
-	if err := g.Authorize(ctx, "1", EditPosts, nil); !errors.As(err, &denied) {
-		t.Fatalf("want DeniedError, got %v", err)
-	}
-	if denied.Ability != "edit-posts" || denied.Error() != "You may not edit-posts." {
-		t.Fatalf("got %+v", denied)
+	if must(g.Can(ctx, 2, DeletePosts)) {
+		t.Fatal("a scoped admin should not pass")
 	}
 }
 
-func TestUnknownRoleValuesAreIgnored(t *testing.T) {
-	g, store := newGrant()
-	g.Grant(ctx, "1", Viewer, nil)
-	store.Insert(ctx, grant.Assignment{UserID: "1", Role: "ghost"})
+func TestAuthorizeDeniesWithTheMessage(t *testing.T) {
+	ctx, g := newApp(t)
 
-	if got := must(g.Roles(ctx, "1", nil)); !slices.Equal(got, []Role{Viewer}) {
+	err := g.Authorize(ctx, 1, EditPosts)
+	if err == nil || err.Error() != "You may not edit-posts." {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPoliciesCanCheckGrantPermissions(t *testing.T) {
+	ctx, g := newApp(t)
+	ok(t, g.Grant(ctx, 1, Editor))
+
+	type User struct{ ID int64 }
+
+	updatePosts := func() auth.Ability[User] {
+		return func(ctx context.Context, user *User) error {
+			return grant.From[Role, Permission](ctx).Authorize(ctx, user.ID, EditPosts)
+		}
+	}
+
+	if !must(auth.Allows(ctx, &User{ID: 1}, updatePosts())) {
+		t.Fatal("editors should pass the policy")
+	}
+	if must(auth.Allows(ctx, &User{ID: 2}, updatePosts())) {
+		t.Fatal("other users should fail the policy")
+	}
+}
+
+func TestUnknownStoredRolesAreIgnored(t *testing.T) {
+	ctx, g := newApp(t)
+	ok(t, g.Grant(ctx, 1, Viewer))
+	must(db.Exec(ctx, "insert into role_assignments (user_id, role) values (1, 'ghost')"))
+
+	if got := must(g.Roles(ctx, 1)); !slices.Equal(got, []Role{Viewer}) {
 		t.Fatalf("got %v", got)
 	}
 }
