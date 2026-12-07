@@ -1,10 +1,12 @@
 mod assignments;
+mod config;
 mod has_roles;
 mod provider;
 
 use std::fmt::Debug;
 use std::hash::Hash;
 
+pub use config::GrantConfig;
 pub use has_roles::HasRoles;
 pub use provider::GrantServiceProvider;
 
@@ -26,10 +28,6 @@ pub trait Role: Copy + Eq + Hash + Debug + Send + Sync + Sized + 'static {
     fn from_value(value: &str) -> Option<Self>;
 
     fn permissions(&self) -> Vec<Self::Permission>;
-
-    fn super_admin() -> Option<Self> {
-        None
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/shipfastlabs/grant"
 readme = "README.md"
 keywords = ["laravel", "authorization", "roles", "permissions", "rbac"]
-include = ["src/**", "database/**", "build.rs", "Cargo.toml", "README.md"]
+include = ["src/**", "database/migrations/**", "build.rs", "Cargo.toml", "README.md", "LICENSE.md"]
 
 [lib]
 name = "grant"

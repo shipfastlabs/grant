@@ -67,10 +67,6 @@ impl RoleContract for Role {
             Self::Viewer => vec![Permission::ViewReports],
         }
     }
-
-    fn super_admin() -> Option<Self> {
-        Some(Self::Admin)
-    }
 }
 
 #[derive(Clone, Debug)]

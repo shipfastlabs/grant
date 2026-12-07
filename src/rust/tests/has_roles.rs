@@ -105,7 +105,28 @@ async fn global_roles_apply_inside_scopes(_app: Application) -> laravel::Result<
     Ok(())
 }
 
+fn with_super_admin() -> Application {
+    common::configure()
+        .with_envs([("GRANT_SUPER_ADMIN", "admin")])
+        .create()
+}
+
 #[laravel::test(app = common::create)]
+async fn the_package_migrations_run(app: Application) {
+    app.assert_database_empty("role_assignments").await;
+}
+
+#[laravel::test(app = common::create)]
+async fn there_is_no_super_admin_by_default(_app: Application) -> laravel::Result<()> {
+    let admin = user(1);
+    admin.grant(Role::Admin).await?;
+
+    assert!(!admin.has_permission(Permission::DeletePosts).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = with_super_admin)]
 async fn the_super_admin_passes_every_check(_app: Application) -> laravel::Result<()> {
     let admin = user(1);
     admin.grant(Role::Admin).await?;

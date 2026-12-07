@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use laravel::db;
 
-use crate::{Role, Scope};
+use crate::{GrantConfig, Role, Scope};
 
 pub(crate) async fn insert(
     user_id: i64,
@@ -122,7 +122,7 @@ pub(crate) async fn can<R: Role>(
     permission: R::Permission,
     scope: Option<Scope>,
 ) -> laravel::Result<bool> {
-    if let Some(admin) = R::super_admin()
+    if let Some(admin) = super_admin::<R>()
         && roles::<R>(user_id, None).await?.contains(&admin)
     {
         return Ok(true);
@@ -155,4 +155,12 @@ async fn values(user_id: i64, scope: Option<&Scope>) -> laravel::Result<Vec<Stri
     rows.iter()
         .map(|row| row.try_get::<String>("role"))
         .collect()
+}
+
+fn super_admin<R: Role>() -> Option<R> {
+    laravel::config()
+        .section::<GrantConfig>()
+        .super_admin
+        .as_deref()
+        .and_then(R::from_value)
 }

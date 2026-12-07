@@ -229,19 +229,32 @@ impl PostPolicy {
 
 ## Super Admins
 
-Return one role from `super_admin` to pass every check:
+Pick one role to pass every check with `GRANT_SUPER_ADMIN` in your `.env`:
 
-```rust
-impl RoleContract for Role {
-    // ...
-
-    fn super_admin() -> Option<Self> {
-        Some(Self::Admin)
-    }
-}
+```ini
+GRANT_SUPER_ADMIN=admin
 ```
 
-Only a globally granted role bypasses checks. The same role granted on a scope behaves like any other role.
+Or set it in code, in `src/app.rs`:
+
+```rust
+use grant::GrantConfig;
+
+Application::configure()
+    .with_config(|config, _| {
+        config.section_mut::<GrantConfig>().super_admin = Some(Role::Admin.value().to_string());
+    })
+```
+
+Leave it unset to turn the bypass off. Only a globally granted role bypasses checks. The same role granted on a scope behaves like any other role.
+
+## Configuration
+
+`GrantConfig` has one option:
+
+| Field | Variable | Default |
+| --- | --- | --- |
+| `super_admin` | `GRANT_SUPER_ADMIN` | None |
 
 ## Renaming and Removing Roles
 
