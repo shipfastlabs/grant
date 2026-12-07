@@ -1,9 +1,3 @@
-//! Grant: minimal enum-first roles and permissions.
-//!
-//! Permissions and roles are plain Rust enums. Only role assignments are
-//! stored, through the [`Store`] trait. Checks go through [`Grant::can`] /
-//! [`Grant::authorize`], which a framework adapter can wire into its gate.
-
 use std::collections::HashSet;
 use std::fmt;
 use std::hash::Hash;
@@ -11,7 +5,6 @@ use std::hash::Hash;
 mod memory;
 pub use memory::MemoryStore;
 
-/// A permission. Implement on a fieldless enum; `value()` is the ability name.
 pub trait Ability: Copy + Eq + Hash + fmt::Debug {
     fn value(&self) -> &'static str;
 
@@ -20,7 +13,6 @@ pub trait Ability: Copy + Eq + Hash + fmt::Debug {
     }
 }
 
-/// A role. Implement on a fieldless enum and list the permissions it holds.
 pub trait Role: Copy + Eq + Hash + fmt::Debug + Sized {
     type Permission: Ability;
 
@@ -29,7 +21,6 @@ pub trait Role: Copy + Eq + Hash + fmt::Debug + Sized {
     fn permissions(&self) -> Vec<Self::Permission>;
 }
 
-/// The model a role is scoped to (PHP's `scopeable_type` / `scopeable_id`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Scope {
     pub kind: String,
@@ -45,7 +36,6 @@ impl Scope {
     }
 }
 
-/// One row of the `role_assignments` table.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Assignment {
     pub user_id: String,
@@ -53,17 +43,14 @@ pub struct Assignment {
     pub scope: Option<Scope>,
 }
 
-/// Persists role assignments. Implement for your database.
 pub trait Store {
     type Error: std::error::Error;
 
     fn assignments(&self, user_id: &str) -> Result<Vec<Assignment>, Self::Error>;
-    /// Insert if absent (idempotent).
     fn insert(&mut self, assignment: Assignment) -> Result<(), Self::Error>;
     fn delete(&mut self, assignment: &Assignment) -> Result<(), Self::Error>;
 }
 
-/// Returned by [`Grant::authorize`] when a check fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Denied {
     pub ability: &'static str,
@@ -91,7 +78,6 @@ impl<R: Role, S: Store> Grant<R, S> {
         }
     }
 
-    /// Users holding this (unscoped) role pass every check.
     pub fn with_super_admin(mut self, role: R) -> Self {
         self.super_admin = Some(role);
         self
@@ -109,7 +95,6 @@ impl<R: Role, S: Store> Grant<R, S> {
         self.store.delete(&row(user_id, role, on))
     }
 
-    /// Make `roles` the exact set of roles the user holds in this scope.
     pub fn sync_roles(
         &mut self,
         user_id: &str,
@@ -139,7 +124,6 @@ impl<R: Role, S: Store> Grant<R, S> {
         Ok(self.roles(user_id, on)?.contains(&role))
     }
 
-    /// Roles held exactly in this scope (`None` = unscoped). Unknown values are skipped.
     pub fn roles(&self, user_id: &str, on: Option<&Scope>) -> Result<Vec<R>, S::Error> {
         let mut seen = HashSet::new();
 
@@ -153,7 +137,6 @@ impl<R: Role, S: Store> Grant<R, S> {
             .collect())
     }
 
-    /// Unscoped permissions, plus the scope's permissions when `on` is given.
     pub fn permissions(
         &self,
         user_id: &str,
@@ -188,7 +171,6 @@ impl<R: Role, S: Store> Grant<R, S> {
         Ok(self.permissions(user_id, on)?.contains(&permission))
     }
 
-    /// Like [`can`](Self::can), but returns the permission's denied message on failure.
     pub fn authorize(
         &self,
         user_id: &str,

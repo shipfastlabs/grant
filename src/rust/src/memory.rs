@@ -2,7 +2,6 @@ use std::convert::Infallible;
 
 use crate::{Assignment, Store};
 
-/// In-memory [`Store`], for tests and prototypes.
 #[derive(Default, Debug, Clone)]
 pub struct MemoryStore {
     rows: Vec<Assignment>,

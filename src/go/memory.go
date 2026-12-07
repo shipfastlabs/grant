@@ -5,7 +5,6 @@ import (
 	"sync"
 )
 
-// MemoryStore is an in-memory Store for tests and prototypes.
 type MemoryStore struct {
 	mu   sync.RWMutex
 	rows []Assignment
@@ -51,7 +50,6 @@ func (m *MemoryStore) Delete(_ context.Context, a Assignment) error {
 	return nil
 }
 
-// Len returns the number of stored assignments.
 func (m *MemoryStore) Len() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
