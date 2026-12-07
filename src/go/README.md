@@ -4,7 +4,7 @@
 
 ## Introduction
 
-Grant gives your [Laravel for Go](https://laravel.com/go) app roles and permissions with almost nothing to learn. Permissions are a string type. Roles are a string type. Only the assignments live in the database, and every check plugs into Laravel's policies:
+Grant gives your [Laravel Go](https://laravel.com/go) app roles and permissions with almost nothing to learn. Permissions are a string type. Roles are a string type. Only the assignments live in the database, and every check plugs into Laravel's policies:
 
 ```go
 g := grant.From[roles.Role, roles.Permission](r)
@@ -17,7 +17,7 @@ g.Can(r, user.ID, roles.EditPosts) // true, nil
 This is the Go port of [Grant for Laravel](../php/README.md). It uses the same `role_assignments` table, so PHP and Go apps can share one database.
 
 > [!NOTE]
-> Laravel for Go is pre-1.0, and so is this package. Expect the API to change.
+> Laravel Go is pre-1.0, and so is this package. Expect the API to change.
 
 ## Installation
 

@@ -1,6 +1,6 @@
-# Grant for Laravel for Rust
+# Grant for Laravel Rust
 
-A Laravel for Rust package: a library crate (`shipfastlabs-grant`, imported as `grant`) that an application installs with `cargo add shipfastlabs-grant` and activates by adding `grant::GrantServiceProvider` in its `src/app.rs`. The package guide is https://laravel.com/rust/docs/packages. The framework's docs for the exact version this crate uses are in Cargo's registry at `~/.cargo/registry/src/*/laravel-rust-<version>/docs/`; read those instead of answering from memory, because the framework is young and changes between minor versions.
+A Laravel Rust package: a library crate (`shipfastlabs-grant`, imported as `grant`) that an application installs with `cargo add shipfastlabs-grant` and activates by adding `grant::GrantServiceProvider` in its `src/app.rs`. The package guide is https://laravel.com/rust/docs/packages. The framework's docs for the exact version this crate uses are in Cargo's registry at `~/.cargo/registry/src/*/laravel-rust-<version>/docs/`; read those instead of answering from memory, because the framework is young and changes between minor versions.
 
 Behavior must match the PHP package in `../php` and `../../spec/SPEC.md`.
 

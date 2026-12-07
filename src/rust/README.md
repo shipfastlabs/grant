@@ -4,7 +4,7 @@
 
 ## Introduction
 
-Grant gives your [Laravel for Rust](https://laravel.com/rust) app roles and permissions with almost nothing to learn. Permissions are an enum. Roles are an enum. Only the assignments live in the database, and every check plugs into Laravel's policies:
+Grant gives your [Laravel Rust](https://laravel.com/rust) app roles and permissions with almost nothing to learn. Permissions are an enum. Roles are an enum. Only the assignments live in the database, and every check plugs into Laravel's policies:
 
 ```rust
 user.grant(Role::Editor).await?;
@@ -15,7 +15,7 @@ user.has_permission(Permission::EditPosts).await?; // true
 This is the Rust port of [Grant for Laravel](../php/README.md). It uses the same `role_assignments` table, so PHP and Rust apps can share one database.
 
 > [!NOTE]
-> Laravel for Rust is pre-1.0, and so is this package. Expect the API to change.
+> Laravel Rust is pre-1.0, and so is this package. Expect the API to change.
 
 ## Installation
 
