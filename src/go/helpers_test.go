@@ -2,7 +2,6 @@ package grant_test
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -32,14 +31,12 @@ const (
 	Viewer Role = "viewer"
 )
 
-func (r Role) Valid() bool { return slices.Contains([]Role{Admin, Editor, Viewer}, r) }
-
-func (r Role) Permissions() []Permission {
+func (r Role) Permissions() []grant.Permission {
 	switch r {
 	case Editor:
-		return append([]Permission{EditPosts, DeletePosts}, Viewer.Permissions()...)
+		return append([]grant.Permission{EditPosts, DeletePosts}, Viewer.Permissions()...)
 	case Viewer:
-		return []Permission{ViewReports}
+		return []grant.Permission{ViewReports}
 	}
 
 	return nil
@@ -61,18 +58,21 @@ func createUsersTable(ctx context.Context) error {
 	return err
 }
 
-func newApp(t testing.TB, configure ...func(cfg *grant.Config[Role])) (context.Context, *grant.Grant[Role, Permission]) {
+func newApp(t testing.TB, superAdmin ...grant.Role) context.Context {
 	t.Helper()
+
+	config := grant.Config{Roles: []grant.Role{Admin, Editor, Viewer}}
+	if len(superAdmin) > 0 {
+		config.SuperAdmin = superAdmin[0]
+	}
 
 	client := laraveltest.New(t, laravel.Options{
 		Drivers:    []db.Driver{sqlite.Driver},
-		Packages:   []laravel.Package{grant.New[Role, Permission](configure...)},
+		Packages:   []laravel.Package{grant.New(config)},
 		Migrations: []db.Migration{{Name: "0001_01_01_000000_create_users_table", Run: createUsersTable}},
 	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}), laraveltest.RefreshDatabase)
 
-	ctx := client.Context()
-
-	return ctx, grant.From[Role, Permission](ctx)
+	return client.Context()
 }
 
 func must[T any](value T, err error) T {

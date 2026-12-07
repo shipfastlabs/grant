@@ -7,11 +7,11 @@
 Grant gives your [Laravel Go](https://laravel.com/go) app roles and permissions with almost nothing to learn. Permissions are a string type. Roles are a string type. Only the assignments live in the database, and every check plugs into Laravel's policies:
 
 ```go
-g := grant.From[roles.Role, roles.Permission](r)
+user := grant.For(r, u.ID)
 
-g.Grant(r, user.ID, roles.Editor)
+user.Grant(roles.Editor)
 
-g.Can(r, user.ID, roles.EditPosts) // true, nil
+user.Can(roles.EditPosts) // true, nil
 ```
 
 This is the Go port of [Grant for Laravel](../php/README.md). It uses the same `role_assignments` table, so PHP and Go apps can share one database.
@@ -27,7 +27,7 @@ Grant requires Go 1.27+ and `go.laravel.com` v0.2.
 go get github.com/shipfastlabs/grant/src/go
 ```
 
-List the package in `bootstrap/app.go`, with your role and permission types:
+List the package in `bootstrap/app.go` with every role your app grants:
 
 ```go
 import (
@@ -39,7 +39,11 @@ import (
 
 func Options() laravel.Options {
 	return laravel.Options{
-		Packages: []laravel.Package{grant.New[roles.Role, roles.Permission]()},
+		Packages: []laravel.Package{
+			grant.New(grant.Config{
+				Roles: []grant.Role{roles.Admin, roles.Editor, roles.Viewer},
+			}),
+		},
 		// ...
 	}
 }
@@ -73,7 +77,7 @@ func (p Permission) DeniedMessage() string { return "You are not allowed to do t
 
 ### Define roles
 
-A role is a string type with `Permissions` and `Valid` methods. `Permissions` lists what the role holds, and `Valid` reports whether a stored value is still a role.
+A role is a string type with a `Permissions` method that lists the permissions it holds.
 
 ```go
 type Role string
@@ -84,16 +88,14 @@ const (
 	Viewer Role = "viewer"
 )
 
-func (r Role) Valid() bool { return slices.Contains([]Role{Admin, Editor, Viewer}, r) }
-
-func (r Role) Permissions() []Permission {
+func (r Role) Permissions() []grant.Permission {
 	switch r {
 	case Admin:
-		return []Permission{EditPosts, DeletePosts, ViewReports}
+		return []grant.Permission{EditPosts, DeletePosts, ViewReports}
 	case Editor:
-		return []Permission{EditPosts, DeletePosts}
+		return []grant.Permission{EditPosts, DeletePosts}
 	case Viewer:
-		return []Permission{ViewReports}
+		return []grant.Permission{ViewReports}
 	}
 
 	return nil
@@ -107,33 +109,40 @@ Since `Permissions` returns a slice, one role can build on another:
 
 ```go
 case Editor:
-	return append([]Permission{EditPosts}, Viewer.Permissions()...)
+	return append([]grant.Permission{EditPosts}, Viewer.Permissions()...)
 ```
 
 ### Assign roles
 
-`grant.From` returns the package from any context that carries your application: a request, a command, a job, or a test client's context.
+`grant.For` binds a user to any context that carries your application: a request, a command, a job, or a test client's context.
 
 ```go
-g := grant.From[roles.Role, roles.Permission](r)
+user := grant.For(r, u.ID)
 
-g.Grant(r, user.ID, roles.Editor)
-g.Revoke(r, user.ID, roles.Editor)
-g.SyncRoles(r, user.ID, []roles.Role{roles.Editor, roles.Viewer})
+user.Grant(roles.Editor)
+user.Revoke(roles.Editor)
+user.SyncRoles(roles.Editor, roles.Viewer)
 
-g.HasRole(r, user.ID, roles.Admin)
-g.Roles(r, user.ID)       // []roles.Role
-g.Permissions(r, user.ID) // []roles.Permission
+user.HasRole(roles.Admin)
+user.Roles()       // []grant.Role
+user.Permissions() // []grant.Permission
 ```
 
 Every method returns an `error`. `Grant` is idempotent. `SyncRoles` makes the given roles the exact set the user holds.
 
+For your own types instead of the interfaces, use the typed helpers:
+
+```go
+grant.RolesOf[roles.Role](user)             // []roles.Role
+grant.PermissionsOf[roles.Permission](user) // []roles.Permission
+```
+
 ### Check permissions
 
 ```go
-allowed, err := g.Can(r, user.ID, roles.EditPosts)
+allowed, err := user.Can(roles.EditPosts)
 
-err = g.Authorize(r, user.ID, roles.DeletePosts)
+err = user.Authorize(roles.DeletePosts)
 ```
 
 `Authorize` returns `nil`, or an `auth.Deny` with the permission's `DeniedMessage`, so it drops straight into a policy:
@@ -143,7 +152,7 @@ package policies
 
 func UpdatePost(post *models.Post) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
-		return grant.From[roles.Role, roles.Permission](ctx).Authorize(ctx, user.ID, roles.EditPosts)
+		return grant.For(ctx, user.ID).Authorize(roles.EditPosts)
 	}
 }
 ```
@@ -158,20 +167,20 @@ if err := auth.Authorize(r, policies.UpdatePost(&post)); err != nil {
 
 ## Scoped Roles
 
-Pass a `grant.Scope` as the last argument to scope a role to a team, project, or anything else. `Kind` and `ID` map to `scopeable_type` and `scopeable_id`:
+Call `On` with a `grant.Scope` to scope a role to a team, project, or anything else. `Kind` and `ID` map to `scopeable_type` and `scopeable_id`:
 
 ```go
 team := grant.Scope{Kind: `App\Models\Team`, ID: 5}
 
-g.Grant(r, user.ID, roles.Admin, team)
-g.Revoke(r, user.ID, roles.Admin, team)
-g.SyncRoles(r, user.ID, []roles.Role{roles.Admin}, team)
+user.On(team).Grant(roles.Admin)
+user.On(team).Revoke(roles.Admin)
+user.On(team).SyncRoles(roles.Admin)
 
-g.Roles(r, user.ID, team)
-g.Permissions(r, user.ID, team)
+user.On(team).Roles()
+user.On(team).Permissions()
 
-g.Can(r, user.ID, roles.EditPosts, team)
-g.Authorize(r, user.ID, roles.EditPosts, team)
+user.On(team).Can(roles.EditPosts)
+user.On(team).Authorize(roles.EditPosts)
 ```
 
 A scoped check also includes the user's global roles, so it never grants less than an unscoped check. `SyncRoles` only touches the scope you pass.
@@ -189,7 +198,7 @@ func UpdatePost(post *models.Post) auth.Ability[models.User] {
 			return auth.Deny("You do not own this post.")
 		}
 
-		return grant.From[roles.Role, roles.Permission](ctx).Authorize(ctx, user.ID, roles.EditPosts)
+		return grant.For(ctx, user.ID).Authorize(roles.EditPosts)
 	}
 }
 ```
@@ -199,9 +208,9 @@ func UpdatePost(post *models.Post) auth.Ability[models.User] {
 Pick one role to pass every check:
 
 ```go
-grant.New[roles.Role, roles.Permission](func(cfg *grant.Config[roles.Role]) {
-	admin := roles.Admin
-	cfg.SuperAdmin = &admin
+grant.New(grant.Config{
+	Roles:      []grant.Role{roles.Admin, roles.Editor, roles.Viewer},
+	SuperAdmin: roles.Admin,
 })
 ```
 
@@ -209,7 +218,7 @@ Leave it unset to turn the bypass off. Only a globally granted role bypasses che
 
 ## Renaming and Removing Roles
 
-Only a role's value is stored. Changing a role's value or deleting a constant leaves orphaned rows. `Valid` returns `false` for them, so Grant ignores them and those users quietly lose the role.
+Only a role's value is stored. Changing a role's value or removing it from `Config.Roles` leaves orphaned rows, which Grant ignores, so those users quietly lose the role.
 
 ## Testing
 
@@ -218,12 +227,11 @@ Grant reads and writes through `go.laravel.com/db`, so `laraveltest.RefreshDatab
 ```go
 func TestEditorsCanEditPosts(t *testing.T) {
 	client := laraveltest.New(t, bootstrap.Options(), laraveltest.RefreshDatabase)
-	ctx := client.Context()
-	g := grant.From[roles.Role, roles.Permission](ctx)
+	user := grant.For(client.Context(), 1)
 
-	g.Grant(ctx, 1, roles.Editor)
+	user.Grant(roles.Editor)
 
-	if allowed, _ := g.Can(ctx, 1, roles.EditPosts); !allowed {
+	if allowed, _ := user.Can(roles.EditPosts); !allowed {
 		t.Fatal("editors should edit posts")
 	}
 }

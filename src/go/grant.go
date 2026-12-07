@@ -2,6 +2,7 @@ package grant
 
 import (
 	"context"
+	"reflect"
 	"slices"
 
 	laravel "go.laravel.com"
@@ -10,15 +11,12 @@ import (
 	"github.com/shipfastlabs/grant/src/go/migrations"
 )
 
-type Ability interface {
-	~string
+type Permission interface {
 	DeniedMessage() string
 }
 
-type Role[P Ability] interface {
-	~string
-	Permissions() []P
-	Valid() bool
+type Role interface {
+	Permissions() []Permission
 }
 
 type Scope struct {
@@ -26,71 +24,84 @@ type Scope struct {
 	ID   int64
 }
 
-type Config[R any] struct {
-	SuperAdmin *R
+type Config struct {
+	Roles      []Role
+	SuperAdmin Role
 }
 
-type Grant[R Role[P], P Ability] struct {
-	configure []func(cfg *Config[R])
-	config    Config[R]
+type Package struct {
+	config Config
+	roles  map[string]Role
 }
 
-func New[R Role[P], P Ability](configure ...func(cfg *Config[R])) *Grant[R, P] {
-	return &Grant[R, P]{configure: configure}
+func New(config Config) *Package {
+	return &Package{config: config}
 }
 
-func From[R Role[P], P Ability](ctx context.Context) *Grant[R, P] {
-	return laravel.ServicesOf[*Grant[R, P]](ctx)
-}
-
-func (g *Grant[R, P]) Register(app *laravel.Registrar) error {
-	cfg := Config[R]{}
-	for _, change := range g.configure {
-		change(&cfg)
+func (p *Package) Register(app *laravel.Registrar) error {
+	p.roles = make(map[string]Role, len(p.config.Roles))
+	for _, role := range p.config.Roles {
+		p.roles[value(role)] = role
 	}
-	g.config = cfg
 
-	app.Services(g)
+	app.Services(p)
 	app.Migrations(migrations.All...)
 
 	return nil
 }
 
-func (g *Grant[R, P]) Grant(ctx context.Context, userID int64, role R, on ...Scope) error {
-	return insert(ctx, userID, string(role), scopeOf(on))
+type Grantee struct {
+	ctx    context.Context
+	pkg    *Package
+	userID int64
+	scope  *Scope
 }
 
-func (g *Grant[R, P]) Revoke(ctx context.Context, userID int64, role R, on ...Scope) error {
-	return remove(ctx, userID, []string{string(role)}, scopeOf(on))
+func For(ctx context.Context, userID int64) *Grantee {
+	return &Grantee{ctx: ctx, pkg: laravel.ServicesOf[*Package](ctx), userID: userID}
 }
 
-func (g *Grant[R, P]) SyncRoles(ctx context.Context, userID int64, roles []R, on ...Scope) error {
-	scope := scopeOf(on)
+func (g *Grantee) On(scope Scope) *Grantee {
+	scoped := *g
+	scoped.scope = &scope
+
+	return &scoped
+}
+
+func (g *Grantee) Grant(role Role) error {
+	return insert(g.ctx, g.userID, value(role), g.scope)
+}
+
+func (g *Grantee) Revoke(role Role) error {
+	return remove(g.ctx, g.userID, []string{value(role)}, g.scope)
+}
+
+func (g *Grantee) SyncRoles(roles ...Role) error {
 	wanted := make([]string, 0, len(roles))
 	for _, role := range roles {
-		if !slices.Contains(wanted, string(role)) {
-			wanted = append(wanted, string(role))
+		if v := value(role); !slices.Contains(wanted, v) {
+			wanted = append(wanted, v)
 		}
 	}
 
-	stored, err := values(ctx, userID, scope)
+	stored, err := values(g.ctx, g.userID, g.scope)
 	if err != nil {
 		return err
 	}
 
 	var stale []string
-	for _, value := range stored {
-		if !slices.Contains(wanted, value) {
-			stale = append(stale, value)
+	for _, v := range stored {
+		if !slices.Contains(wanted, v) {
+			stale = append(stale, v)
 		}
 	}
 
-	if err := remove(ctx, userID, stale, scope); err != nil {
+	if err := remove(g.ctx, g.userID, stale, g.scope); err != nil {
 		return err
 	}
 
-	for _, role := range wanted {
-		if err := insert(ctx, userID, role, scope); err != nil {
+	for _, v := range wanted {
+		if err := insert(g.ctx, g.userID, v, g.scope); err != nil {
 			return err
 		}
 	}
@@ -98,21 +109,21 @@ func (g *Grant[R, P]) SyncRoles(ctx context.Context, userID int64, roles []R, on
 	return nil
 }
 
-func (g *Grant[R, P]) HasRole(ctx context.Context, userID int64, role R, on ...Scope) (bool, error) {
-	roles, err := g.Roles(ctx, userID, on...)
+func (g *Grantee) HasRole(role Role) (bool, error) {
+	roles, err := g.Roles()
 
 	return slices.Contains(roles, role), err
 }
 
-func (g *Grant[R, P]) Roles(ctx context.Context, userID int64, on ...Scope) ([]R, error) {
-	stored, err := values(ctx, userID, scopeOf(on))
+func (g *Grantee) Roles() ([]Role, error) {
+	stored, err := values(g.ctx, g.userID, g.scope)
 	if err != nil {
 		return nil, err
 	}
 
-	var roles []R
-	for _, value := range stored {
-		if role := R(value); role.Valid() && !slices.Contains(roles, role) {
+	var roles []Role
+	for _, v := range stored {
+		if role, ok := g.pkg.roles[v]; ok && !slices.Contains(roles, role) {
 			roles = append(roles, role)
 		}
 	}
@@ -120,21 +131,24 @@ func (g *Grant[R, P]) Roles(ctx context.Context, userID int64, on ...Scope) ([]R
 	return roles, nil
 }
 
-func (g *Grant[R, P]) Permissions(ctx context.Context, userID int64, on ...Scope) ([]P, error) {
-	roles, err := g.Roles(ctx, userID)
+func (g *Grantee) Permissions() ([]Permission, error) {
+	global := *g
+	global.scope = nil
+
+	roles, err := global.Roles()
 	if err != nil {
 		return nil, err
 	}
 
-	if scope := scopeOf(on); scope != nil {
-		scoped, err := g.Roles(ctx, userID, *scope)
+	if g.scope != nil {
+		scoped, err := g.Roles()
 		if err != nil {
 			return nil, err
 		}
 		roles = append(roles, scoped...)
 	}
 
-	var permissions []P
+	var permissions []Permission
 	for _, role := range roles {
 		for _, permission := range role.Permissions() {
 			if !slices.Contains(permissions, permission) {
@@ -146,21 +160,24 @@ func (g *Grant[R, P]) Permissions(ctx context.Context, userID int64, on ...Scope
 	return permissions, nil
 }
 
-func (g *Grant[R, P]) Can(ctx context.Context, userID int64, permission P, on ...Scope) (bool, error) {
-	if admin := g.config.SuperAdmin; admin != nil {
-		isAdmin, err := g.HasRole(ctx, userID, *admin)
+func (g *Grantee) Can(permission Permission) (bool, error) {
+	if admin := g.pkg.config.SuperAdmin; admin != nil {
+		global := *g
+		global.scope = nil
+
+		isAdmin, err := global.HasRole(admin)
 		if err != nil || isAdmin {
 			return isAdmin, err
 		}
 	}
 
-	permissions, err := g.Permissions(ctx, userID, on...)
+	permissions, err := g.Permissions()
 
 	return slices.Contains(permissions, permission), err
 }
 
-func (g *Grant[R, P]) Authorize(ctx context.Context, userID int64, permission P, on ...Scope) error {
-	allowed, err := g.Can(ctx, userID, permission, on...)
+func (g *Grantee) Authorize(permission Permission) error {
+	allowed, err := g.Can(permission)
 	if err != nil {
 		return err
 	}
@@ -172,10 +189,38 @@ func (g *Grant[R, P]) Authorize(ctx context.Context, userID int64, permission P,
 	return nil
 }
 
-func scopeOf(on []Scope) *Scope {
-	if len(on) == 0 {
-		return nil
+func RolesOf[R Role](g *Grantee) ([]R, error) {
+	roles, err := g.Roles()
+	if err != nil {
+		return nil, err
 	}
 
-	return &on[0]
+	typed := make([]R, 0, len(roles))
+	for _, role := range roles {
+		if r, ok := role.(R); ok {
+			typed = append(typed, r)
+		}
+	}
+
+	return typed, nil
+}
+
+func PermissionsOf[P Permission](g *Grantee) ([]P, error) {
+	permissions, err := g.Permissions()
+	if err != nil {
+		return nil, err
+	}
+
+	typed := make([]P, 0, len(permissions))
+	for _, permission := range permissions {
+		if p, ok := permission.(P); ok {
+			typed = append(typed, p)
+		}
+	}
+
+	return typed, nil
+}
+
+func value(v any) string {
+	return reflect.ValueOf(v).String()
 }
