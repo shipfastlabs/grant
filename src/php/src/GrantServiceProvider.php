@@ -145,7 +145,7 @@ final class GrantServiceProvider extends ServiceProvider
         ], ['grant', 'grant-config']);
 
         $this->publishesMigrations([
-            __DIR__.'/../database/migrations' => database_path('migrations'),
+            __DIR__.'/../../../database/migrations/php' => database_path('migrations'),
         ], ['grant', 'grant-migrations']);
     }
 }

@@ -10,9 +10,9 @@ return RectorConfig::configure()
         __DIR__.'/src',
         __DIR__.'/tests',
     ])
-    ->withSkip([
+    ->withSkip(array_filter([
         AddOverrideAttributeToOverriddenMethodsRector::class,
-    ])
+    ], class_exists(...)))
     ->withPreparedSets(
         deadCode: true,
         codeQuality: true,

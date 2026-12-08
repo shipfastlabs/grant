@@ -39,20 +39,20 @@ Provider wiring anti-patterns:
 
 ## References
 
-- `src/*ServiceProvider.php`
+- `src/php/src/*ServiceProvider.php`
 - `config/*.php`
 - `routes/*.php`
 - `resources/views/`
 - `lang/`
-- `database/migrations/`
+- `database/migrations/php`
 - `public/`
-- `src/Console/Commands/`
-- `tests/Feature/` and `tests/Unit/`
+- `src/php/src/Console/Commands/`
+- `src/php/tests/Feature/` and `src/php/tests/Unit/`
 
 ## Examples
 
-- Add an Artisan command: create the command class under `src/Console/Commands`, register it in the `commands` array inside the `runningInConsole()` guard, add a feature test for observable console output, and document the command if it is user-facing.
-- Add a publishable migration: place the migration in `database/migrations`, wire it through a console-guarded `publishesMigrations` call with a `grant-migrations` tag, and test publish behavior with Testbench.
+- Add an Artisan command: create the command class under `src/php/src/Console/Commands`, register it in the `commands` array inside the `runningInConsole()` guard, add a feature test for observable console output, and document the command if it is user-facing.
+- Add a publishable migration: place the migration in `database/migrations/php`, wire it through a console-guarded `publishesMigrations` call with a `grant-migrations` tag, and test publish behavior with Testbench.
 - Wire a new publish tag by adding a `publishes` map inside the existing console-guarded publishing method and naming the tag with `grant-*`.
 
 ## Anti-Patterns

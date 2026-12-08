@@ -39,12 +39,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Shipfastlabs\\Grant\\": "src/"
+            "Shipfastlabs\\Grant\\": "src/php/src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Shipfastlabs\\Grant\\Tests\\": "tests/",
+            "Shipfastlabs\\Grant\\Tests\\": "src/php/tests/",
             "Workbench\\App\\": "workbench/app/",
             "Workbench\\Database\\Factories\\": "workbench/database/factories/"
         }
@@ -69,24 +69,24 @@
             "@php vendor/bin/testbench package:purge-skeleton --ansi"
         ],
         "lint": [
-            "pint --parallel",
-            "rector"
+            "pint --config=src/php/pint.json --parallel",
+            "rector --config=src/php/rector.php"
         ],
         "test:lint": [
-            "pint --parallel --test",
-            "rector --dry-run"
+            "pint --config=src/php/pint.json --parallel --test",
+            "rector --config=src/php/rector.php --dry-run"
         ],
         "test:types": [
-            "phpstan"
+            "phpstan analyse --configuration=src/php/phpstan.neon.dist"
         ],
         "test:type-coverage": [
-            "pest --type-coverage --min=100"
+            "pest --configuration=src/php/phpunit.xml.dist --test-directory=src/php/tests --type-coverage --min=100"
         ],
         "test:unit": [
-            "pest --parallel"
+            "pest --configuration=src/php/phpunit.xml.dist --test-directory=src/php/tests --parallel"
         ],
         "test:refactor": [
-            "rector --dry-run"
+            "rector --config=src/php/rector.php --dry-run"
         ],
         "test": [
             "@test:lint",

@@ -5,7 +5,9 @@ on:
     branches:
       - main
       - '*.x'
+    paths-ignore: ['Cargo.toml', 'src/rust/**', 'database/migrations/rust/**', 'go.mod', 'go.sum', 'go.work', 'src/go/**', 'database/migrations/go/**', '.github/workflows/rust.yml', '.github/workflows/go.yml']
   pull_request:
+    paths-ignore: ['Cargo.toml', 'src/rust/**', 'database/migrations/rust/**', 'go.mod', 'go.sum', 'go.work', 'src/go/**', 'database/migrations/go/**', '.github/workflows/rust.yml', '.github/workflows/go.yml']
 
 permissions:
   contents: read
@@ -58,4 +60,4 @@ jobs:
 
       - name: Test Suite (Windows)
         if: runner.os == 'Windows'
-        run: vendor/bin/pest
+        run: vendor/bin/pest --configuration=src/php/phpunit.xml.dist --test-directory=src/php/tests
