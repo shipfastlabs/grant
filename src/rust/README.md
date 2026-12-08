@@ -283,6 +283,7 @@ async fn editors_can_edit_posts(app: Application) -> laravel::Result<()> {
 
 ```shell
 cargo fmt --check
+rustfmt --check --edition 2024 --config-path src/rust/rustfmt.toml database/migrations/rust/*.rs
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```

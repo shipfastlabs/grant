@@ -5,10 +5,12 @@ use grant::HasRoles;
 use laravel::auth::{Access, Authorizable, policy};
 use laravel::testing::prelude::*;
 
+#[derive(Debug)]
 pub struct Post {
     pub user_id: i64,
 }
 
+#[derive(Debug)]
 pub struct PostPolicy;
 
 #[policy]

@@ -98,7 +98,7 @@ pub fn team(id: i64) -> Scope {
     Scope::new("App\\Models\\Team", id)
 }
 
-laravel::db::migrations!(fn test_migrations = "tests/database/migrations");
+laravel::db::migrations!(fn test_migrations = "src/rust/tests/database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()

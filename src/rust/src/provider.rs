@@ -2,8 +2,9 @@ use laravel::config::{Config, Env};
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 
-laravel::db::migrations!(fn migrations = "database/migrations");
+laravel::db::migrations!(fn migrations = "database/migrations/rust");
 
+#[derive(Debug, Default)]
 pub struct GrantServiceProvider;
 
 impl ServiceProvider for GrantServiceProvider {

@@ -3,24 +3,35 @@ name: Go
 on:
   push:
     branches: [main]
-    paths: ['src/go/**', 'spec/**', '.github/workflows/go.yml']
+    paths: &paths
+      - go.mod
+      - go.sum
+      - go.work
+      - src/go/**
+      - database/migrations/go/**
+      - spec/**
+      - .github/workflows/go.yml
   pull_request:
-    paths: ['src/go/**', 'spec/**', '.github/workflows/go.yml']
+    paths: *paths
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/go
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version-file: src/go/go.mod
-      - run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
-      - run: go test -race ./...
+          go-version-file: go.mod
+      - name: Formatter
+        run: test -z "$(gofmt -l $(go list -f '{{.Dir}}' ./...))"
+      - name: Vet
+        run: go vet ./...
+      - name: Tests
+        run: go test -race ./...

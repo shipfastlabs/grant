@@ -239,12 +239,12 @@ func TestEditorsCanEditPosts(t *testing.T) {
 
 ## Releasing
 
-The module lives in a subfolder, so release tags are prefixed: `src/go/v0.1.0`.
+The module is the repository root, so release tags are plain: `v0.1.0`.
 
 ## Contributing
 
 ```shell
-gofmt -l .
+test -z "$(gofmt -l $(go list -f '{{.Dir}}' ./...))"
 go vet ./...
 go test -race ./...
 ```

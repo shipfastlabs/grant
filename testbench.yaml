@@ -4,7 +4,7 @@ providers:
   - Workbench\App\Providers\WorkbenchServiceProvider
 
 migrations:
-  - database/migrations
+  - database/migrations/php
   - workbench/database/migrations
 
 workbench:

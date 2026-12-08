@@ -1,0 +1,54 @@
+[package]
+name = "shipfastlabs-grant"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Minimal enum-first roles and permissions for Laravel Rust."
+authors = ["Pushpak Chhajed <hello@shipfastlabs.com>"]
+license = "MIT"
+readme = "src/rust/README.md"
+repository = "https://github.com/shipfastlabs/grant"
+keywords = ["laravel", "authorization", "roles", "permissions", "rbac"]
+build = "src/rust/build.rs"
+include = [
+    "/src/rust/src/**",
+    "/src/rust/build.rs",
+    "/src/rust/README.md",
+    "/database/migrations/rust/**",
+    "/Cargo.toml",
+    "/LICENSE.md",
+]
+
+[lib]
+name = "grant"
+path = "src/rust/src/lib.rs"
+
+[[test]]
+name = "has_roles"
+path = "src/rust/tests/has_roles.rs"
+
+[[test]]
+name = "policy"
+path = "src/rust/tests/policy.rs"
+
+[dependencies]
+laravel-rust = { version = "0.2", default-features = false, features = [
+    "database",
+] }
+
+[dev-dependencies]
+laravel-rust = { version = "0.2", default-features = false, features = [
+    "database-sqlite",
+] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+exit = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "warn"
+unimplemented = "warn"

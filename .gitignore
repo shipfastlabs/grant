@@ -1,14 +1,21 @@
+# PHP
 /vendor
 /build
+/coverage
+/.amp/portals/*
 /.phpunit.cache
 /.phpunit.result.cache
-/.amp/portals/*
-/coverage
-composer.lock
-.phpunit.cache
-.phpunit.result.cache
+/composer.lock
+
+# Rust
+/target
+/Cargo.lock
+
+# Go
+*.test
+/coverage.out
+
+# Editors and operating systems
 .DS_Store
 .idea
 .vscode
-
-/src/rust/target

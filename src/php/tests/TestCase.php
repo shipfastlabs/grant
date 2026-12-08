@@ -47,7 +47,7 @@ abstract class TestCase extends Orchestra
             $table->string('name');
         });
 
-        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/php');
     }
 
     protected function getPackageProviders($app): array

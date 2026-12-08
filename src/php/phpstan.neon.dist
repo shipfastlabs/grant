@@ -1,10 +1,11 @@
 parameters:
     level: max
     paths:
-        - src/php
-        - database
+        - src
+        - config
+        - ../../database/migrations/php
         - tests/Fixtures/User.php
         - tests/TestCase.php
-    tmpDir: build/phpstan
+    tmpDir: ../../build/phpstan
 
     reportUnmatchedIgnoredErrors: true

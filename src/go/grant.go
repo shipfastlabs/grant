@@ -8,7 +8,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 
-	"github.com/shipfastlabs/grant/src/go/migrations"
+	migrations "github.com/shipfastlabs/grant/database/migrations/go"
 )
 
 type Permission interface {

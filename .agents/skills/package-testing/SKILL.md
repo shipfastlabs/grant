@@ -10,7 +10,7 @@ metadata:
 
 ## Primary Goal
 
-Prove package behavior with Pest 4/5, Orchestra Testbench, and the local `tests/TestCase.php` setup before or alongside implementation.
+Prove package behavior with Pest 4/5, Orchestra Testbench, and the local `src/php/tests/TestCase.php` setup before or alongside implementation.
 
 ## Workflow
 
@@ -22,11 +22,11 @@ Prove package behavior with Pest 4/5, Orchestra Testbench, and the local `tests/
 
 ## References
 
-- `tests/TestCase.php`
-- `tests/Pest.php`
-- `tests/Feature/`
-- `tests/Unit/`
-- `tests/ArchTest.php`
+- `src/php/tests/TestCase.php`
+- `src/php/tests/Pest.php`
+- `src/php/tests/Feature/`
+- `src/php/tests/Unit/`
+- `src/php/tests/ArchTest.php`
 - `composer.json` scripts
 
 ## Examples

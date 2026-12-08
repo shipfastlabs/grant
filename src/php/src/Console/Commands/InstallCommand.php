@@ -26,7 +26,7 @@ final class InstallCommand extends Command
 
             $path = app_path("Enums/{$name}.php");
             $files->ensureDirectoryExists(dirname($path));
-            $files->copy(__DIR__."/../../../../stubs/{$name}.php.stub", $path);
+            $files->copy(__DIR__."/../../../stubs/{$name}.php.stub", $path);
             $this->components->info("Enum [{$path}] created successfully.");
         }
 
