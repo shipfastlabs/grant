@@ -2,7 +2,6 @@ parameters:
     level: max
     paths:
         - src
-        - config
         - ../../database/migrations/php
         - tests/Fixtures/User.php
         - tests/TestCase.php
