@@ -27,15 +27,12 @@
         "illuminate/support": "^12.0||^13.0"
     },
     "require-dev": {
-        "larastan/larastan": "^3.9",
         "laravel/pao": "^1.0",
-        "laravel/pint": "^1.29",
         "orchestra/testbench": "^10.0||^11.0",
         "pestphp/pest": "^4.6||^5.3.2",
         "pestphp/pest-plugin-laravel": "^4.1||^5.0",
         "pestphp/pest-plugin-type-coverage": "^4.0||^5.0",
-        "phpstan/extension-installer": "^1.4",
-        "rector/rector": "^2.4.2"
+        "shipfastlabs/pun": "^0.4.10"
     },
     "autoload": {
         "psr-4": {
@@ -68,29 +65,16 @@
         "clear": [
             "@php vendor/bin/testbench package:purge-skeleton --ansi"
         ],
-        "lint": [
-            "pint --config=src/php/pint.json --parallel",
-            "rector --config=src/php/rector.php"
-        ],
-        "test:lint": [
-            "pint --config=src/php/pint.json --parallel --test",
-            "rector --config=src/php/rector.php --dry-run"
-        ],
-        "test:types": [
-            "phpstan analyse --configuration=src/php/phpstan.neon.dist"
-        ],
+        "lint": "pun check --fix",
+        "test:lint": "pun check",
         "test:type-coverage": [
             "pest --configuration=src/php/phpunit.xml.dist --test-directory=src/php/tests --type-coverage --min=100"
         ],
         "test:unit": [
             "pest --configuration=src/php/phpunit.xml.dist --test-directory=src/php/tests --parallel"
         ],
-        "test:refactor": [
-            "rector --config=src/php/rector.php --dry-run"
-        ],
         "test": [
             "@test:lint",
-            "@test:types",
             "@test:type-coverage",
             "@test:unit"
         ]
@@ -109,8 +93,7 @@
         "sort-packages": true,
         "preferred-install": "dist",
         "allow-plugins": {
-            "pestphp/pest-plugin": true,
-            "phpstan/extension-installer": true
+            "pestphp/pest-plugin": true
         }
     },
     "minimum-stability": "stable",
