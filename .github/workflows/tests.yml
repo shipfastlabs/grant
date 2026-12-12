@@ -48,7 +48,19 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Setup Pun
+        if: runner.os != 'Windows'
+        uses: shipfastlabs/pun@0e703f0bc0e3d1b298c0f0e4d6379d05ac8fd70c # v0.4.10
+
       - name: Install dependencies
+        if: runner.os != 'Windows'
+        run: |
+          pun require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
+          pun update --${{ matrix.stability }} --no-interaction --no-scripts
+          pun composer run-script prepare
+
+      - name: Install dependencies (Windows)
+        if: runner.os == 'Windows'
         run: |
           composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
           composer update --${{ matrix.stability }} --prefer-dist --no-interaction --no-progress --no-scripts
@@ -56,7 +68,7 @@ jobs:
 
       - name: Test Suite
         if: runner.os != 'Windows'
-        run: composer test:unit
+        run: pun composer run-script test:unit
 
       - name: Test Suite (Windows)
         if: runner.os == 'Windows'

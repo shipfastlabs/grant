@@ -18,9 +18,7 @@
 /src/php/tests      export-ignore
 /src/php/README.md  export-ignore
 /src/php/phpunit.xml.dist   export-ignore
-/src/php/phpstan.neon.dist  export-ignore
-/src/php/pint.json  export-ignore
-/src/php/rector.php export-ignore
+/pun.toml           export-ignore
 /Cargo.toml         export-ignore
 /src/rust           export-ignore
 /database/migrations/rust export-ignore
