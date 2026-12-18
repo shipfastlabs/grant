@@ -22,10 +22,8 @@ This repository builds one package for Laravel (PHP), Laravel Rust, and Laravel 
 ## PHP Commands
 
 - Full validation: `composer test`
-- Formatting check: `composer test:lint`
-- Static analysis: `composer test:types`
+- Format, lint and type checks: `composer test:lint`
 - Type coverage: `composer test:type-coverage`
-- Refactor check: `composer test:refactor`
 - Pest tests: `composer test:unit`
 - Workbench build: `composer build`
 - Workbench server: `composer serve`
