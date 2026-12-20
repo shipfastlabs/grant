@@ -32,12 +32,12 @@ name = "policy"
 path = "src/rust/tests/policy.rs"
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = [
+laravel-rust = { version = "0.4", default-features = false, features = [
     "database",
 ] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = [
+laravel-rust = { version = "0.4", default-features = false, features = [
     "database-sqlite",
 ] }
 
